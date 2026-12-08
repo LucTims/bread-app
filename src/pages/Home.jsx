@@ -80,6 +80,10 @@ export default function Home() {
 
             // ── Online mode ──
             if (user) {
+                try {
+                    await supabase.rpc('sync_my_purchases');
+                } catch { /* non bloquant */ }
+
                 const { data: accessRows } = await supabase
                     .from('user_book_access')
                     .select('book_id, granted_at, books:book_id(id, title, author, cover_url, file_url)')
@@ -199,20 +203,20 @@ export default function Home() {
 
     const firstName = (user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email?.split('@')[0] || '').split(' ')[0];
 
-    // Message d'activité — dépend de ce que fait vraiment le lecteur en ce moment
-    const totalBooks = myBooks.length + offlineBooks.length;
-    const activityMessage = lastRead
-        ? `Reprenez "${lastRead.title}" · page ${lastRead.currentPage}/${lastRead.totalPages}`
-        : totalBooks > 0
-            ? `${totalBooks} livre${totalBooks > 1 ? 's' : ''} dans votre bibliothèque`
-            : 'Importez votre premier livre pour commencer';
-
-    // Recherche — sur tous les livres synchronisés (achetés + hors-ligne)
+    // Recherche — sur tous les livres synchronisés (achetés + hors-ligne, dédupliqués)
     const allBooks = useMemo(() => {
         const map = new Map();
         [...myBooks, ...offlineBooks].forEach(b => { if (!map.has(b.id)) map.set(b.id, b); });
         return [...map.values()];
     }, [myBooks, offlineBooks]);
+
+    // Message d'activité — dépend de ce que fait vraiment le lecteur en ce moment
+    const totalBooks = allBooks.length;
+    const activityMessage = lastRead
+        ? `Reprenez "${lastRead.title}" · page ${lastRead.currentPage}/${lastRead.totalPages}`
+        : totalBooks > 0
+            ? `${totalBooks} livre${totalBooks > 1 ? 's' : ''} dans votre bibliothèque`
+            : 'Importez votre premier livre pour commencer';
 
     const searchResults = useMemo(() => {
         const q = query.trim().toLowerCase();

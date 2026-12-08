@@ -175,6 +175,24 @@ export default function Reader() {
         getBookNotes(bookId).then(setNotes);
     }, [bookId]);
 
+    // Intercepter le bouton Retour Android pour fermer les panneaux avant de quitter la lecture
+    useEffect(() => {
+        const onNativeBack = (e) => {
+            if (showChat) {
+                e.preventDefault();
+                setShowChat(false);
+            } else if (showAnnotatePanel) {
+                e.preventDefault();
+                setShowAnnotatePanel(false);
+            } else if (showAudioPanel) {
+                e.preventDefault();
+                setShowAudioPanel(false);
+            }
+        };
+        window.addEventListener('bread-native-back', onNativeBack);
+        return () => window.removeEventListener('bread-native-back', onNativeBack);
+    }, [showChat, showAnnotatePanel, showAudioPanel]);
+
     // Convert blob to fast Object URL or ArrayBuffer depending on format
     const setBlobAsData = async (blob, format) => {
         if (pdfUrlRef.current) URL.revokeObjectURL(pdfUrlRef.current);

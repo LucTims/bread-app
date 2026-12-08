@@ -7,7 +7,7 @@ export default function BottomNav() {
 
     return (
         <nav className="bottom-nav">
-            <NavLink to="/home" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`} end>
+            <NavLink to="/home" replace className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`} end>
                 {({ isActive }) => (
                     <>
                         <Home size={22} color="currentColor" variant={isActive ? 'Bold' : 'Linear'} />
@@ -15,7 +15,7 @@ export default function BottomNav() {
                     </>
                 )}
             </NavLink>
-            <NavLink to="/library" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+            <NavLink to="/library" replace className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
                 {({ isActive }) => (
                     <>
                         <Book size={22} color="currentColor" variant={isActive ? 'Bold' : 'Linear'} />
@@ -23,7 +23,7 @@ export default function BottomNav() {
                     </>
                 )}
             </NavLink>
-            <NavLink to="/chat" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`} style={{ position: 'relative' }}>
+            <NavLink to="/chat" replace className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`} style={{ position: 'relative' }}>
                 {({ isActive }) => (
                     <>
                         <MessageCircle size={22} color="currentColor" variant={isActive ? 'Bold' : 'Linear'} />
@@ -43,7 +43,7 @@ export default function BottomNav() {
                     </>
                 )}
             </NavLink>
-            <NavLink to="/profile" className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
+            <NavLink to="/profile" replace className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
                 {({ isActive }) => (
                     <>
                         <User size={22} color="currentColor" variant={isActive ? 'Bold' : 'Linear'} />

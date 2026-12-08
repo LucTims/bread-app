@@ -48,7 +48,7 @@ export default function Login() {
     const location = useLocation();
     const redirectUrl = new URLSearchParams(location.search).get('redirect') || '/home';
 
-    useEffect(() => { if (user) navigate(redirectUrl); }, [user, navigate, redirectUrl]);
+    useEffect(() => { if (user) navigate(redirectUrl, { replace: true }); }, [user, navigate, redirectUrl]);
 
     useEffect(() => {
         if (!Capacitor.isNativePlatform()) return;
@@ -100,7 +100,7 @@ export default function Login() {
         setLoading(true);
         const { error } = await signIn(email, password);
         if (error) { setError(error.message); setLoading(false); }
-        else navigate(redirectUrl);
+        else navigate(redirectUrl, { replace: true });
     };
 
     const handleSignUp = async (e) => {
@@ -124,7 +124,7 @@ export default function Login() {
                     setError("Compte créé ! Vérifiez votre email puis connectez-vous.");
                     setView('login');
                 } else {
-                    navigate(redirectUrl);
+                    navigate(redirectUrl, { replace: true });
                 }
             }
         } catch (err) {

@@ -13,8 +13,8 @@ export default defineConfig({
         name: 'BoomRead – Liseuse BoomBooks',
         short_name: 'BoomRead',
         description: 'Lisez vos livres BoomBooks partout, même hors-ligne.',
-        theme_color: '#FFD60A',
-        background_color: '#0B0F14',
+        theme_color: '#FFFFFF',
+        background_color: '#FFFFFF',
         display: 'standalone',
         orientation: 'portrait',
         scope: '/',
@@ -63,6 +63,16 @@ export default defineConfig({
             options: {
               cacheName: 'gstatic-fonts-cache',
               expiration: { maxEntries: 20, maxAgeSeconds: 365 * 24 * 60 * 60 },
+              cacheableResponse: { statuses: [0, 200] }
+            }
+          },
+          // ── Cloudflare R2: book covers (images) ──
+          {
+            urlPattern: /^https:\/\/pub-[a-z0-9]+\.r2\.dev\/.*\.(jpg|jpeg|png|gif|webp|svg)/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'r2-covers-cache',
+              expiration: { maxEntries: 300, maxAgeSeconds: 30 * 24 * 60 * 60 },
               cacheableResponse: { statuses: [0, 200] }
             }
           },

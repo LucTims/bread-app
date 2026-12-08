@@ -259,13 +259,13 @@ export function AuthProvider({ children }) {
 
     const syncBoomBooksPurchases = async (u = user) => {
         const targetUser = u || user;
-        if (!targetUser?.email || !targetUser?.id) return { success: false };
+        if (!targetUser?.id) return { success: false };
         try {
-            const { data, error } = await supabase.rpc('sync_boombooks_purchases', {
-                p_email: targetUser.email,
-                p_user_id: targetUser.id
-            });
+            const { data, error } = await supabase.rpc('sync_my_purchases');
             if (error) throw error;
+            if (data && data.success === false) {
+                return { success: false, error: new Error(data.error || 'Synchronisation échouée') };
+            }
             return data || { success: true };
         } catch (e) {
             console.warn('[Auth] syncBoomBooksPurchases error:', e);

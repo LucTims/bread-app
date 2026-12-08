@@ -132,12 +132,12 @@ export default function Library() {
             const seen = new Set();
 
             if (user) {
-                // Synchroniser automatiquement les achats BoomBooks
-                if (user.email) {
-                    await supabase.rpc('sync_boombooks_purchases', {
-                        p_email: user.email,
-                        p_user_id: user.id
-                    }).catch(err => console.warn('[Library] sync_boombooks_purchases:', err));
+                // Synchroniser automatiquement les achats BoomBooks (RPC sécurisée sync_my_purchases)
+                try {
+                    const { error: syncErr } = await supabase.rpc('sync_my_purchases');
+                    if (syncErr) console.warn('[Library] sync_my_purchases:', syncErr);
+                } catch (err) {
+                    console.warn('[Library] sync_my_purchases exception:', err);
                 }
 
                 const { data: accessRows } = await supabase
@@ -170,19 +170,27 @@ export default function Library() {
                     }
                 });
 
-                // Subscription catalog
+                // Subscription catalog (paginated beyond Supabase's 1000-row cap)
                 const { data: profile } = await supabase.from('profiles').select('subscription_plan, subscription_end_date').eq('id', user.id).single();
                 if (profile?.subscription_plan && new Date(profile.subscription_end_date) > new Date()) {
                     const plan = profile.subscription_plan.toLowerCase();
                     if (plan.includes('batisseur') || plan.includes('discipline')) {
-                        const { data: allBooks } = await supabase.from('books').select('id, title, author, cover_url, file_url, is_free');
-                        if (allBooks) {
-                            allBooks.forEach(b => {
-                                if (!seen.has(b.id)) { 
-                                    seen.add(b.id); 
-                                    bookList.push({ ...b, is_subscription: true, isBoomBooks: true }); 
+                        const PAGE_SIZE = 1000;
+                        let from = 0;
+                        while (true) {
+                            const { data: pageBooks } = await supabase
+                                .from('books')
+                                .select('id, title, author, cover_url, file_url, is_free')
+                                .range(from, from + PAGE_SIZE - 1);
+                            if (!pageBooks?.length) break;
+                            pageBooks.forEach(b => {
+                                if (!seen.has(b.id)) {
+                                    seen.add(b.id);
+                                    bookList.push({ ...b, is_subscription: true, isBoomBooks: true });
                                 }
                             });
+                            if (pageBooks.length < PAGE_SIZE) break;
+                            from += PAGE_SIZE;
                         }
                     }
                 }
@@ -225,8 +233,12 @@ export default function Library() {
         try {
             const res = await syncBoomBooksPurchases?.(user);
             await loadLibraryData();
-            const added = res?.books_synced || 0;
-            setSyncFeedback(added > 0 ? `${added} nouveau(x) livre(s) synchronisé(s) !` : 'Achats BoomBooks synchronisés !');
+            if (res && res.success === false) {
+                setSyncFeedback("Impossible de synchroniser. Vérifiez votre connexion.");
+            } else {
+                const added = res?.books_synced || 0;
+                setSyncFeedback(added > 0 ? `${added} nouveau(x) livre(s) synchronisé(s) !` : 'Bibliothèque BoomBooks à jour !');
+            }
             setTimeout(() => setSyncFeedback(''), 4000);
         } catch (e) {
             console.error('Sync BoomBooks error:', e);
@@ -467,7 +479,7 @@ export default function Library() {
                 <div className="container" style={{ marginTop: 2, padding: '0 4px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         <button
-                            onClick={() => navigate(-1)}
+                            onClick={() => navigate('/home', { replace: true })}
                             aria-label="Retour"
                             style={{
                                 width: 30, height: 30, borderRadius: '50%', flexShrink: 0,

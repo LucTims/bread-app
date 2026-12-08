@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
+import { App as CapApp } from '@capacitor/app';
 import { supabase } from './lib/supabase';
 import { flushSyncQueue } from './lib/offlineStore';
 import { useBackgroundSync } from './lib/useBackgroundSync';
@@ -108,6 +110,109 @@ function MainLayout({ children, hideTopBar, minimalTopBar }) {
   );
 }
 
+// Gestion native du bouton Retour Android (comportement d'application mobile, pas de site web)
+function NativeBackHandler() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const lastBackPressRef = useRef(0);
+  const [showExitHint, setShowExitHint] = useState(false);
+  const hideTimerRef = useRef(null);
+  const pathnameRef = useRef(location.pathname);
+
+  useEffect(() => {
+    pathnameRef.current = location.pathname;
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+
+    let listenerHandle = null;
+    CapApp.addListener('backButton', () => {
+      // 1. Laisser la page courante (ex: Reader panneaux/chat) intercepter le retour si un panneau est ouvert
+      const backEvent = new CustomEvent('bread-native-back', { cancelable: true });
+      window.dispatchEvent(backEvent);
+      if (backEvent.defaultPrevented) return;
+
+      const path = pathnameRef.current;
+
+      // 2. Sur l'accueil (/home) : double appui pour quitter l'application
+      if (path === '/home' || path === '/') {
+        const now = Date.now();
+        if (now - lastBackPressRef.current < 2000) {
+          setShowExitHint(false);
+          if (typeof CapApp.minimizeApp === 'function') {
+            CapApp.minimizeApp().catch(() => CapApp.exitApp());
+          } else {
+            CapApp.exitApp();
+          }
+        } else {
+          lastBackPressRef.current = now;
+          setShowExitHint(true);
+          if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+          hideTimerRef.current = setTimeout(() => setShowExitHint(false), 2000);
+        }
+        return;
+      }
+
+      // 3. Sur les onglets principaux : revenir directement à l'Accueil
+      if (path === '/library' || path === '/chat' || path === '/profile') {
+        navigate('/home', { replace: true });
+        return;
+      }
+
+      // 4. Sous-pages structurées : retour hiérarchique propre
+      if (path.startsWith('/chat/')) {
+        navigate('/chat', { replace: true });
+        return;
+      }
+      if (path === '/settings' || path === '/notifications' || path === '/admin') {
+        navigate('/profile', { replace: true });
+        return;
+      }
+      if (path === '/search' || path === '/login' || path === '/offline') {
+        navigate('/home', { replace: true });
+        return;
+      }
+      if (path.startsWith('/read/') || path.startsWith('/reader/')) {
+        navigate('/library', { replace: true });
+        return;
+      }
+
+      navigate('/home', { replace: true });
+    }).then(handle => {
+      listenerHandle = handle;
+    }).catch(err => console.warn('[BackHandler] listener error:', err));
+
+    return () => {
+      listenerHandle?.remove?.();
+      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
+    };
+  }, [navigate]);
+
+  if (!showExitHint) return null;
+
+  return (
+    <div style={{
+      position: 'fixed',
+      bottom: 'calc(var(--bottom-nav-height) + 18px)',
+      left: '50%',
+      transform: 'translateX(-50%)',
+      zIndex: 9999,
+      background: 'rgba(17, 24, 39, 0.92)',
+      color: '#FFFFFF',
+      padding: '10px 20px',
+      borderRadius: 9999,
+      fontSize: 13,
+      fontWeight: 600,
+      boxShadow: '0 6px 20px rgba(0,0,0,0.25)',
+      pointerEvents: 'none',
+      whiteSpace: 'nowrap',
+    }}>
+      Appuyez encore pour quitter
+    </div>
+  );
+}
+
 // Contenu de l'application nécessitant l'accès au contexte d'authentification
 function AppContent() {
   const { user } = useAuth();
@@ -181,6 +286,7 @@ function AppContent() {
 
   return (
     <BrowserRouter>
+      <NativeBackHandler />
       <ChatProvider>
         <Routes>
           <Route path="/login" element={<Login />} />
