@@ -7,6 +7,7 @@ import {
     getBookNotes, saveBookNote, deleteBookNote
 } from '../lib/offlineStore';
 import { supabase, getFreeBooks } from '../lib/supabase';
+import { fetchBookBlob } from '../lib/bookDownload';
 import { checkRealConnectivity } from '../lib/connectivity';
 import {
     ArrowLeft2, MagicStar, Edit2, Bookmark, Bookmark2, Trash, NoteText,
@@ -209,7 +210,7 @@ export default function Reader() {
             const offlinePdfBlob = await getOfflineBook(bookId);
             const offlineMeta = await getBookMeta(bookId);
 
-            if (offlinePdfBlob) {
+            if (offlinePdfBlob && (offlinePdfBlob.size > 0 || offlinePdfBlob.byteLength > 0)) {
                 const meta = offlineMeta || {};
                 if (!meta.format) {
                     let isEpub = offlinePdfBlob.type === 'application/epub+zip' ||
@@ -266,7 +267,17 @@ export default function Reader() {
             let hasAccess = false;
             let hasAccessViaSubscription = false;
 
-            if (profile?.role === 'admin') {
+            let activeProfile = profile;
+            if (!activeProfile && user?.id) {
+                const { data: freshProf } = await supabase
+                    .from('profiles')
+                    .select('role, subscription_plan, subscription_end_date')
+                    .eq('id', user.id)
+                    .maybeSingle();
+                if (freshProf) activeProfile = freshProf;
+            }
+
+            if (activeProfile?.role === 'admin') {
                 hasAccess = true;
             } else {
                 const { data: access } = await supabase
@@ -286,15 +297,15 @@ export default function Reader() {
                     hasAccess = freeBooks.some(fb => fb.id === bookId);
                 }
                 if (!hasAccess) {
-                    const { data: bCheck } = await supabase.from('books').select('is_free').eq('id', bookId).maybeSingle();
-                    if (bCheck?.is_free) {
+                    const { data: bCheck } = await supabase.from('books').select('is_free, price').eq('id', bookId).maybeSingle();
+                    if (bCheck?.is_free || Number(bCheck?.price) === 0) {
                         hasAccess = true;
                     }
                 }
 
-                if (!hasAccess && profile?.subscription_plan) {
-                    const isSubActive = new Date(profile.subscription_end_date) > new Date();
-                    const plan = (profile.subscription_plan || '').toLowerCase();
+                if (!hasAccess && activeProfile?.subscription_plan) {
+                    const isSubActive = new Date(activeProfile.subscription_end_date) > new Date();
+                    const plan = (activeProfile.subscription_plan || '').toLowerCase();
                     const isOfflinePlan = plan.includes('batisseur') || plan.includes('discipline');
 
                     if (isSubActive && isOfflinePlan) {
@@ -313,63 +324,7 @@ export default function Reader() {
             const { data: book, error: bookErr } = await supabase.from('books').select('*').eq('id', bookId).single();
             if (bookErr || !book) throw new Error('Livre introuvable dans le catalogue.');
 
-            const rawPath = book.file_path || book.file_url || `pdfs/${bookId}.pdf`;
-            const cleanPath = rawPath.replace(/^\/+/, '');
-            let blob = null;
-
-            try {
-                if (cleanPath.startsWith('http://') || cleanPath.startsWith('https://')) {
-                    const r = await fetch(cleanPath);
-                    if (r.ok) blob = await r.blob();
-                } else {
-                    // 1. Try 'books' bucket direct download
-                    const { data: directBlob, error: dlErr } = await supabase.storage.from('books').download(cleanPath);
-                    if (!dlErr && directBlob) {
-                        blob = directBlob;
-                    } else {
-                        // 2. Try signed URL from 'books'
-                        const { data: sd } = await supabase.storage.from('books').createSignedUrl(cleanPath, 3600);
-                        if (sd?.signedUrl) {
-                            const r = await fetch(sd.signedUrl);
-                            if (r.ok) blob = await r.blob();
-                        }
-                    }
-
-                    // 3. Fallback to 'books-pdfs' bucket
-                    if (!blob) {
-                        const { data: b2Blob, error: b2Err } = await supabase.storage.from('books-pdfs').download(cleanPath);
-                        if (!b2Err && b2Blob) {
-                            blob = b2Blob;
-                        } else {
-                            const { data: sd2 } = await supabase.storage.from('books-pdfs').createSignedUrl(cleanPath, 3600);
-                            if (sd2?.signedUrl) {
-                                const r = await fetch(sd2.signedUrl);
-                                if (r.ok) blob = await r.blob();
-                            }
-                        }
-                    }
-
-                    // 4. Fallback to public URL
-                    if (!blob) {
-                        const { data: pubData } = supabase.storage.from('books-pdfs').getPublicUrl(cleanPath);
-                        if (pubData?.publicUrl) {
-                            const r = await fetch(pubData.publicUrl);
-                            if (r.ok) blob = await r.blob();
-                        }
-                    }
-                }
-            } catch (dlException) {
-                console.error('[Reader] Download exception:', dlException);
-            }
-
-            let format = (book.format || (cleanPath.toLowerCase().endsWith('.epub') ? 'epub' : 'pdf')).toLowerCase();
-            if (format !== 'epub' && blob && blob.slice) {
-                try {
-                    const header = await blob.slice(0, 4).arrayBuffer();
-                    const u8 = new Uint8Array(header);
-                    if (u8[0] === 0x50 && u8[1] === 0x4B) format = 'epub';
-                } catch { /* ignore */ }
-            }
+            const { blob, format } = await fetchBookBlob(bookId, book);
             const bookMetaToSave = {
                 title: book.title,
                 author: book.author,

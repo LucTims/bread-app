@@ -59,6 +59,8 @@ export function initDeviceFileHandler(onFileOpened) {
     try {
       window.Capacitor.Plugins.App.addListener('appUrlOpen', async (data) => {
         if (!data || !data.url) return;
+        // Ignorer les Deep Links internes de l'app (ex: retour OAuth Google / Supabase)
+        if (data.url.startsWith('com.boomread.shop://')) return;
         console.log('[DeviceFileHandler] Document ouvert depuis le système:', data.url);
         try {
           // Si l'URL est accessible directement

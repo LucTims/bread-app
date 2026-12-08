@@ -19,6 +19,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Deep Link pour le retour de connexion OAuth (Google / Supabase) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="@string/custom_url_scheme" />
+            </intent-filter>
+
             <!-- Intent filters: Permet à l'utilisateur de cliquer sur un PDF ou EPUB dans WhatsApp / Fichiers et choisir Bread -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

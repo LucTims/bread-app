@@ -12,6 +12,8 @@
   },
   "dependencies": {
     "@capacitor/android": "^8.5.0",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/browser": "^8.0.5",
     "@capacitor/core": "^8.5.0",
     "@supabase/supabase-js": "^2.105.4",
     "framer-motion": "^12.40.0",

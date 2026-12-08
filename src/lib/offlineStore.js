@@ -96,11 +96,15 @@ export function getStorageUsageSync() {
  * Enregistre un PDF (Blob) dans IndexedDB + met à jour les index rapides
  */
 export async function saveBookOffline(bookId, pdfBlob, metadata) {
+  if (!pdfBlob || (!(pdfBlob instanceof Blob) && !(pdfBlob instanceof ArrayBuffer)) || (pdfBlob.size === 0 || pdfBlob.byteLength === 0)) {
+    throw new Error('Fichier de livre invalide ou vide.');
+  }
+  const sizeBytes = pdfBlob.size ?? pdfBlob.byteLength ?? 0;
   await bookStore.setItem(`pdf_${bookId}`, pdfBlob);
   const meta = {
     ...metadata,
     downloadedAt: Date.now(),
-    sizeBytes: pdfBlob.size
+    sizeBytes
   };
   await metaStore.setItem(`meta_${bookId}`, meta);
 
@@ -110,7 +114,7 @@ export async function saveBookOffline(bookId, pdfBlob, metadata) {
   // Update localStorage index (add or replace)
   const index = _readIndex();
   const existing = index.findIndex(b => b.id === bookId);
-  const entry = { id: bookId, title: metadata.title, author: metadata.author, cover_url: metadata.cover_url, sizeBytes: pdfBlob.size, downloadedAt: meta.downloadedAt, is_subscription: metadata.is_subscription };
+  const entry = { id: bookId, title: metadata.title, author: metadata.author, cover_url: metadata.cover_url, sizeBytes, downloadedAt: meta.downloadedAt, is_subscription: metadata.is_subscription, format: metadata.format };
   if (existing >= 0) index[existing] = entry;
   else index.push(entry);
   _writeIndex(index);

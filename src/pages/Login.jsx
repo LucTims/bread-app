@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
 import { useAuth } from '../lib/AuthContext';
-import { supabase } from '../lib/supabase';
+import { supabase, NATIVE_OAUTH_REDIRECT } from '../lib/supabase';
 
 const GOOGLE_SVG = (
     <svg width="20" height="20" viewBox="0 0 24 24">
@@ -48,17 +50,44 @@ export default function Login() {
 
     useEffect(() => { if (user) navigate(redirectUrl); }, [user, navigate, redirectUrl]);
 
+    useEffect(() => {
+        if (!Capacitor.isNativePlatform()) return;
+        let handle = null;
+        Browser.addListener('browserFinished', () => {
+            setGoogleLoading(false);
+        }).then(h => { handle = h; }).catch(() => {});
+        return () => {
+            handle?.remove?.();
+        };
+    }, []);
+
     const handleGoogleLogin = async () => {
         setGoogleLoading(true);
         setError('');
         try {
-            const { error } = await supabase.auth.signInWithOAuth({
-                provider: 'google',
-                options: {
-                    redirectTo: window.location.origin + redirectUrl,
+            if (Capacitor.isNativePlatform()) {
+                const { data, error } = await supabase.auth.signInWithOAuth({
+                    provider: 'google',
+                    options: {
+                        redirectTo: NATIVE_OAUTH_REDIRECT,
+                        skipBrowserRedirect: true,
+                    }
+                });
+                if (error) throw error;
+                if (data?.url) {
+                    await Browser.open({ url: data.url });
+                } else {
+                    throw new Error("Impossible d'ouvrir la page de connexion Google.");
                 }
-            });
-            if (error) throw error;
+            } else {
+                const { error } = await supabase.auth.signInWithOAuth({
+                    provider: 'google',
+                    options: {
+                        redirectTo: window.location.origin + redirectUrl,
+                    }
+                });
+                if (error) throw error;
+            }
         } catch (err) {
             setError(err.message || "Erreur de connexion Google.");
             setGoogleLoading(false);

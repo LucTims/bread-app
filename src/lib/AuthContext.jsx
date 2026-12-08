@@ -1,7 +1,68 @@
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useContext, useState, useEffect } from 'react';
-import { supabase } from './supabase';
+import { Capacitor } from '@capacitor/core';
+import { App as CapApp } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
+import { supabase, NATIVE_OAUTH_REDIRECT } from './supabase';
 import { checkRealConnectivity } from './connectivity';
+
+const handledOAuthUrls = new Set();
+
+async function handleNativeOAuthCallback(rawUrl) {
+    if (!rawUrl || !rawUrl.startsWith(NATIVE_OAUTH_REDIRECT)) return false;
+    if (handledOAuthUrls.has(rawUrl)) return false;
+    handledOAuthUrls.add(rawUrl);
+
+    try {
+        await Browser.close();
+    } catch {
+        // Ignorer si l'onglet Custom Tab est déjà fermé
+    }
+
+    try {
+        const parsed = new URL(rawUrl);
+        const queryParams = parsed.searchParams;
+        const hashParams = new URLSearchParams(parsed.hash ? parsed.hash.replace(/^#/, '') : '');
+
+        const authError =
+            queryParams.get('error_description') ||
+            hashParams.get('error_description') ||
+            queryParams.get('error') ||
+            hashParams.get('error');
+        if (authError) {
+            console.error('[Auth] Native OAuth callback error:', authError);
+            return false;
+        }
+
+        const code = queryParams.get('code');
+        if (code) {
+            const { error } = await supabase.auth.exchangeCodeForSession(code);
+            if (error) {
+                console.error('[Auth] exchangeCodeForSession error:', error);
+                return false;
+            }
+            return true;
+        }
+
+        const accessToken = hashParams.get('access_token') || queryParams.get('access_token');
+        const refreshToken = hashParams.get('refresh_token') || queryParams.get('refresh_token');
+        if (accessToken && refreshToken) {
+            const { error } = await supabase.auth.setSession({
+                access_token: accessToken,
+                refresh_token: refreshToken,
+            });
+            if (error) {
+                console.error('[Auth] setSession error:', error);
+                return false;
+            }
+            return true;
+        }
+    } catch (err) {
+        console.error('[Auth] Failed to process native OAuth callback:', err);
+    }
+
+    return false;
+}
 
 const AuthContext = createContext({});
 
@@ -103,6 +164,17 @@ export function AuthProvider({ children }) {
                     setLoading(false);
                 }
 
+                if (Capacitor.isNativePlatform()) {
+                    try {
+                        const launch = await CapApp.getLaunchUrl();
+                        if (launch?.url) {
+                            await handleNativeOAuthCallback(launch.url);
+                        }
+                    } catch (e) {
+                        console.warn('[Auth] getLaunchUrl error:', e);
+                    }
+                }
+
                 const { data: { session }, error } = await supabase.auth.getSession();
                 if (error) {
                     console.error('[Auth] init error:', error);
@@ -163,9 +235,25 @@ export function AuthProvider({ children }) {
             }
         });
 
+        let appUrlListener = null;
+        if (Capacitor.isNativePlatform()) {
+            CapApp.addListener('appUrlOpen', ({ url }) => {
+                if (url) {
+                    handleNativeOAuthCallback(url);
+                }
+            }).then(handle => {
+                if (mounted) {
+                    appUrlListener = handle;
+                } else {
+                    handle.remove();
+                }
+            }).catch(err => console.warn('[Auth] appUrlOpen listener error:', err));
+        }
+
         return () => {
             mounted = false;
             subscription.unsubscribe();
+            appUrlListener?.remove?.();
         };
     }, []);
 

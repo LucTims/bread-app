@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft2, SearchNormal1, CloseCircle, SearchStatus, Book1, Trash, DocumentDownload, DocumentUpload, Edit2, More, ShoppingBag, ArrowRight, InfoCircle, Teacher, Share, Refresh2 } from 'iconsax-react';
 import { supabase, getFreeBooks } from '../lib/supabase';
+import { fetchBookBlob } from '../lib/bookDownload';
 import { useAuth } from '../lib/AuthContext';
 import {
     isBookOffline, getReadingProgress, getStorageUsage, formatSize,
@@ -240,35 +241,18 @@ export default function Library() {
         setDownloading(book.id);
         setDownloadProgress(0);
         try {
-            const filePath = book.file_url || `pdfs/${book.id}.pdf`;
-            let blob = null;
+            const { blob, format } = await fetchBookBlob(book.id, book, setDownloadProgress);
 
-            setDownloadProgress(15);
-            const { data, error } = await supabase.storage.from('books').download(filePath);
-            if (!error && data) {
-                blob = data;
-            } else {
-                setDownloadProgress(30);
-                const { data: signedData, error: signedErr } = await supabase.storage.from('books').createSignedUrl(filePath, 3600);
-                if (!signedErr && signedData?.signedUrl) {
-                    const response = await fetch(signedData.signedUrl);
-                    if (response.ok) {
-                        blob = await response.blob();
-                    }
-                }
-            }
-
-            if (!blob) throw new Error('PDF non disponible');
-
-            setDownloadProgress(70);
-            await saveBookOffline(book.id, blob, { 
-                title: book.title, 
-                author: book.author, 
-                cover_url: book.cover_url, 
-                is_subscription: book.is_subscription 
+            setDownloadProgress(80);
+            await saveBookOffline(book.id, blob, {
+                title: book.title,
+                author: book.author,
+                cover_url: book.cover_url,
+                is_subscription: book.is_subscription,
+                format,
             });
 
-            setDownloadProgress(85);
+            setDownloadProgress(90);
             if (book.cover_url) {
                 await saveCoverOffline(book.id, book.cover_url);
             }
@@ -280,7 +264,7 @@ export default function Library() {
             setCoverUrls(urls);
         } catch (err) {
             console.error('Download failed:', err);
-            alert("Le fichier PDF n'est pas disponible. Veuillez réessayer plus tard.");
+            alert(err?.message || "Le fichier du livre n'est pas disponible. Veuillez réessayer plus tard.");
         } finally {
             setTimeout(() => { setDownloading(null); setDownloadProgress(0); }, 500);
         }
